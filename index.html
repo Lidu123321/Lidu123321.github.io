@@ -190,14 +190,19 @@ main{max-width:1440px;margin:auto}.hero{min-height:100svh;position:relative;over
    if(!dirty)return;
    saveBtn.disabled=true;setStatus('正在保存到云端…');
    try{
-     const current=await fetch(API+'?ref=main&v='+Date.now(),{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Cache-Control':'no-cache'}});
-     if(!current.ok)throw new Error('读取云端版本失败，未保存。');
-     const file=await current.json();cloudSha=file.sha;
+     if(!cloudSha)throw new Error('尚未取得云端文件版本号，请退出编辑后重新验证。');
+     // Reuse the SHA read during administrator verification. Avoid an extra
+     // authenticated GET request (and its browser CORS preflight) on every save.
      const body={message:'Update personal archive content',content:encodeBase64Utf8(JSON.stringify({version:1,updatedAt:new Date().toISOString(),content:snapshot()},null,2)),sha:cloudSha};
      const put=await fetch(API,{method:'PUT',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'},body:JSON.stringify(body)});
      if(!put.ok){const detail=await put.json().catch(()=>({}));throw new Error(detail.message||'GitHub 云端保存失败。');}
      const result=await put.json();cloudSha=result.content.sha;dirty=false;setStatus('已保存并同步到 GitHub · '+new Date().toLocaleTimeString());
-   }catch(e){setStatus('保存失败：'+e.message);alert('云端保存失败：'+e.message);return false;}
+   }catch(e){
+     const detail=(e&&e.message)?e.message:String(e);
+     setStatus('保存失败：'+detail);
+     alert('云端保存失败：'+detail+'。本次修改仍保留在当前页面，请不要刷新或关闭网页。');
+     return false;
+   }
    finally{saveBtn.disabled=false;}
    return true;
  }
